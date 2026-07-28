@@ -46,7 +46,7 @@
 /// - Note: Only available on Darwin, FreeBSD, and OpenBSD.
 @frozen
 @available(System 1.7.0, *)
-public struct FileFlags: OptionSet, Sendable, Hashable, Codable {
+public struct FileFlags: OptionSet, Sendable, Hashable {
   
   /// The raw C flags.
   @_alwaysEmitIntoClient
@@ -247,4 +247,9 @@ public struct FileFlags: OptionSet, Sendable, Hashable, Codable {
   public static var snapshot: FileFlags { FileFlags(rawValue: _SF_SNAPSHOT) }
   #endif
 }
+
+#if !hasFeature(Embedded)
+@available(System 1.7.0, *)
+extension FileFlags: Codable {}
+#endif
 #endif

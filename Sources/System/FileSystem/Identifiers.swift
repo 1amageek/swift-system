@@ -13,7 +13,7 @@
 /// A Swift wrapper of the C `uid_t` type.
 @frozen
 @available(System 1.7.0, *)
-public struct UserID: RawRepresentable, Sendable, Hashable, Codable {
+public struct UserID: RawRepresentable, Sendable, Hashable {
 
   /// The raw C `uid_t`.
   @_alwaysEmitIntoClient
@@ -31,7 +31,7 @@ public struct UserID: RawRepresentable, Sendable, Hashable, Codable {
 /// A Swift wrapper of the C `gid_t` type.
 @frozen
 @available(System 1.7.0, *)
-public struct GroupID: RawRepresentable, Sendable, Hashable, Codable {
+public struct GroupID: RawRepresentable, Sendable, Hashable {
 
   /// The raw C `gid_t`.
   @_alwaysEmitIntoClient
@@ -49,7 +49,7 @@ public struct GroupID: RawRepresentable, Sendable, Hashable, Codable {
 /// A Swift wrapper of the C `dev_t` type.
 @frozen
 @available(System 1.7.0, *)
-public struct DeviceID: RawRepresentable, Sendable, Hashable, Codable {
+public struct DeviceID: RawRepresentable, Sendable, Hashable {
 
   /// The raw C `dev_t`.
   @_alwaysEmitIntoClient
@@ -67,7 +67,7 @@ public struct DeviceID: RawRepresentable, Sendable, Hashable, Codable {
 /// A Swift wrapper of the C `ino_t` type.
 @frozen
 @available(System 1.7.0, *)
-public struct Inode: RawRepresentable, Sendable, Hashable, Codable {
+public struct Inode: RawRepresentable, Sendable, Hashable {
 
   /// The raw C `ino_t`.
   @_alwaysEmitIntoClient
@@ -81,4 +81,18 @@ public struct Inode: RawRepresentable, Sendable, Hashable, Codable {
   @_alwaysEmitIntoClient
   public init(_ rawValue: CInterop.Inode) { self.rawValue = rawValue }
 }
+
+#if !hasFeature(Embedded)
+@available(System 1.7.0, *)
+extension UserID: Codable {}
+
+@available(System 1.7.0, *)
+extension GroupID: Codable {}
+
+@available(System 1.7.0, *)
+extension DeviceID: Codable {}
+
+@available(System 1.7.0, *)
+extension Inode: Codable {}
+#endif
 #endif // !os(Windows)

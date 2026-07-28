@@ -63,6 +63,22 @@ At this time, the Swift System package supports three types of operating systems
 | POSIX (Linux, WASI, etc.) | Stable |
 | Windows | Unstable |
 
+### WASM and Embedded Swift
+
+This source supports ordinary WASI and Embedded Swift WASI with the matching
+Swift 6.4 development snapshot toolchain and SDK:
+
+```bash
+swift build --swift-sdk swift-6.4.x-DEVELOPMENT-SNAPSHOT-2026-07-17-a_wasm
+swift build --swift-sdk swift-6.4.x-DEVELOPMENT-SNAPSHOT-2026-07-17-a_wasm-embedded
+```
+
+Embedded builds intentionally omit `Codable` conformances because the
+Embedded standard library does not provide `Codable`. Core API, `Sendable`,
+file I/O, path parsing, and error semantics remain consistent with ordinary
+WASI. Executables that convert file paths to or from `String` may also need to
+link the matching toolchain's `libswiftUnicodeDataTables.a`.
+
 The package version numbers follow [Semantic Versioning][semver] -- source breaking changes to source-stable public API can only land in a new major version. However, platforms for which support has not reached source stability may see source-breaking changes in a new minor version.
 
 [semver]: https://semver.org

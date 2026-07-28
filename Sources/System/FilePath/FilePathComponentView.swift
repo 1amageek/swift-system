@@ -68,6 +68,23 @@ extension FilePath {
 extension FilePath.ComponentView: BidirectionalCollection {
   public typealias Element = FilePath.Component
 
+  public struct Iterator: IteratorProtocol {
+    private let view: FilePath.ComponentView
+    private var nextIndex: FilePath.ComponentView.Index
+
+    fileprivate init(_ view: FilePath.ComponentView) {
+      self.view = view
+      self.nextIndex = view.startIndex
+    }
+
+    public mutating func next() -> FilePath.Component? {
+      guard nextIndex != view.endIndex else { return nil }
+      let component = view[nextIndex]
+      nextIndex = view.index(after: nextIndex)
+      return component
+    }
+  }
+
   @available(System 0.0.2, *)
   public struct Index: Sendable, Comparable, Hashable {
     internal typealias Storage = SystemString.Index
@@ -97,6 +114,10 @@ extension FilePath.ComponentView: BidirectionalCollection {
   public subscript(position: Index) -> FilePath.Component {
     let end = _path._parseComponent(startingAt: position._storage).componentEnd
     return FilePath.Component(_path, position._storage ..< end)
+  }
+
+  public __consuming func makeIterator() -> Iterator {
+    Iterator(self)
   }
 }
 
@@ -186,9 +207,14 @@ extension FilePath.ComponentView: _PathSlice {
   }
 
   internal init(_ str: SystemString) {
-    fatalError("TODO: consider dropping proto req")
+    self.init(FilePath(str))
   }
 }
+
+#if !hasFeature(Embedded)
+@available(System 0.0.2, *)
+extension FilePath.ComponentView: Codable {}
+#endif
 
 // MARK: - Invariants
 
@@ -196,24 +222,28 @@ extension FilePath.ComponentView: _PathSlice {
 extension FilePath.ComponentView {
   internal func _invariantCheck() {
     #if DEBUG
-    if isEmpty {
+    if startIndex == endIndex {
       precondition(_path.isEmpty == (_path.root == nil))
       return
     }
 
     // If path has a root,
     if _path.root != nil {
-      precondition(first!._slice.startIndex > _path._storage.startIndex)
-      precondition(first!._slice.startIndex == _path._relativeStart)
+      let firstComponent = self[startIndex]
+      precondition(firstComponent._range.lowerBound > _path._storage.startIndex)
+      precondition(firstComponent._range.lowerBound == _path._relativeStart)
     }
 
-    self.forEach { $0._invariantCheck() }
-
-    if let base = last {
-      precondition(base._slice.endIndex == _path._storage.endIndex)
+    var scanIndex = startIndex
+    while scanIndex != endIndex {
+      self[scanIndex]._invariantCheck()
+      scanIndex = self.index(after: scanIndex)
     }
 
-    precondition(FilePath(root: _path.root, self) == _path)
+    let finalIndex = index(before: endIndex)
+    let finalComponent = self[finalIndex]
+    precondition(finalComponent._range.upperBound == _path._storage.endIndex)
+
     #endif // DEBUG
   }
 }

@@ -35,17 +35,27 @@ internal func open(
     bInheritHandle: decodedFlags.bInheritHandle
   )
 
-  guard let hFile = try? path.withCanonicalPathRepresentation({ path in
-    CreateFileW(path,
-                decodedFlags.dwDesiredAccess,
-                FILE_SHARE_DELETE
-                  | FILE_SHARE_READ
-                  | FILE_SHARE_WRITE,
-                &saAttrs,
-                decodedFlags.dwCreationDisposition,
-                decodedFlags.dwFlagsAndAttributes,
-                nil)
-  }), hFile != INVALID_HANDLE_VALUE else {
+  let hFile: HANDLE?
+  do {
+    hFile = try path.withCanonicalPathRepresentation { path in
+      CreateFileW(path,
+                  decodedFlags.dwDesiredAccess,
+                  FILE_SHARE_DELETE
+                    | FILE_SHARE_READ
+                    | FILE_SHARE_WRITE,
+                  &saAttrs,
+                  decodedFlags.dwCreationDisposition,
+                  decodedFlags.dwFlagsAndAttributes,
+                  nil)
+    }
+  } catch let error as Errno {
+    ucrt._set_errno(error.rawValue)
+    return -1
+  } catch {
+    ucrt._set_errno(Errno.invalidArgument.rawValue)
+    return -1
+  }
+  guard let hFile, hFile != INVALID_HANDLE_VALUE else {
     ucrt._set_errno(_mapWindowsErrorToErrno(GetLastError()))
     return -1
   }
@@ -77,17 +87,27 @@ internal func open(
     bInheritHandle: decodedFlags.bInheritHandle
   )
 
-  guard let hFile = try? path.withCanonicalPathRepresentation({ path in
-    CreateFileW(path,
-                decodedFlags.dwDesiredAccess,
-                FILE_SHARE_DELETE
-                  | FILE_SHARE_READ
-                  | FILE_SHARE_WRITE,
-                &saAttrs,
-                decodedFlags.dwCreationDisposition,
-                decodedFlags.dwFlagsAndAttributes,
-                nil)
-  }), hFile != INVALID_HANDLE_VALUE else {
+  let hFile: HANDLE?
+  do {
+    hFile = try path.withCanonicalPathRepresentation { path in
+      CreateFileW(path,
+                  decodedFlags.dwDesiredAccess,
+                  FILE_SHARE_DELETE
+                    | FILE_SHARE_READ
+                    | FILE_SHARE_WRITE,
+                  &saAttrs,
+                  decodedFlags.dwCreationDisposition,
+                  decodedFlags.dwFlagsAndAttributes,
+                  nil)
+    }
+  } catch let error as Errno {
+    ucrt._set_errno(error.rawValue)
+    return -1
+  } catch {
+    ucrt._set_errno(Errno.invalidArgument.rawValue)
+    return -1
+  }
+  guard let hFile, hFile != INVALID_HANDLE_VALUE else {
     ucrt._set_errno(_mapWindowsErrorToErrno(GetLastError()))
     return -1
   }
@@ -265,7 +285,19 @@ internal func mkdir(
     bInheritHandle: false
   )
 
-  guard (try? path.withCanonicalPathRepresentation({ path in CreateDirectoryW(path, &saAttrs) })) == true else {
+  let created: Bool
+  do {
+    created = try path.withCanonicalPathRepresentation {
+      CreateDirectoryW($0, &saAttrs)
+    }
+  } catch let error as Errno {
+    ucrt._set_errno(error.rawValue)
+    return -1
+  } catch {
+    ucrt._set_errno(Errno.invalidArgument.rawValue)
+    return -1
+  }
+  guard created else {
     ucrt._set_errno(_mapWindowsErrorToErrno(GetLastError()))
     return -1
   }
@@ -277,7 +309,19 @@ internal func mkdir(
 internal func rmdir(
   _ path: UnsafePointer<CInterop.PlatformChar>
 ) -> CInt {
-  guard (try? path.withCanonicalPathRepresentation({ path in RemoveDirectoryW(path) })) == true else {
+  let removed: Bool
+  do {
+    removed = try path.withCanonicalPathRepresentation {
+      RemoveDirectoryW($0)
+    }
+  } catch let error as Errno {
+    ucrt._set_errno(error.rawValue)
+    return -1
+  } catch {
+    ucrt._set_errno(Errno.invalidArgument.rawValue)
+    return -1
+  }
+  guard removed else {
     ucrt._set_errno(_mapWindowsErrorToErrno(GetLastError()))
     return -1
   }

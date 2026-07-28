@@ -36,7 +36,7 @@ internal func _ioUringEnter2(
       ringDescriptor, toSubmit, minComplete, flags, args, argsSize
     )
   }
-  return try result.get()
+  return try _systemGetCInt(result)
 }
 
 /// Throwing wrapper around the `io_uring_enter` shim.
@@ -55,7 +55,7 @@ internal func _ioUringEnter(
   let result = valueOrErrno(retryOnInterrupt: true) {
     io_uring_enter(ringDescriptor, toSubmit, minComplete, flags, sig)
   }
-  return try result.get()
+  return try _systemGetCInt(result)
 }
 
 /// Throwing wrapper around the `io_uring_register` shim.
@@ -72,7 +72,7 @@ internal func _ioUringRegister(
   let result = valueOrErrno(retryOnInterrupt: true) {
     io_uring_register(ringDescriptor, opcode, arg, nrArgs)
   }
-  return try result.get()
+  return try _systemGetCInt(result)
 }
 
 #endif // os(Linux)

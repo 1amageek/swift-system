@@ -9,7 +9,7 @@
 
 // A platform-native character representation, currently used for file paths
 internal struct SystemChar:
-  RawRepresentable, Sendable, Comparable, Hashable, Codable {
+  RawRepresentable, Sendable, Comparable, Hashable {
   internal typealias RawValue = CInterop.PlatformChar
 
   internal var rawValue: RawValue
@@ -22,6 +22,10 @@ internal struct SystemChar:
     lhs.rawValue < rhs.rawValue
   }
 }
+
+#if !hasFeature(Embedded)
+extension SystemChar: Codable {}
+#endif
 
 extension SystemChar {
   internal init(ascii: Unicode.Scalar) {
@@ -173,7 +177,10 @@ extension SystemString: RangeReplaceableCollection {
   }
 }
 
-extension SystemString: Hashable, Codable {
+extension SystemString: Hashable {}
+
+#if !hasFeature(Embedded)
+extension SystemString: Codable {
   // Encoder is synthesized; it probably should have been explicit and used
   // a single-value container, but making that change now is somewhat risky.
   
@@ -194,6 +201,7 @@ extension SystemString: Hashable, Codable {
     }
   }
 }
+#endif
 
 extension SystemString {
 
@@ -214,15 +222,33 @@ extension SystemString {
       }
     }
   }
+
+  internal func withCodeUnits<T>(
+    in range: Range<Index>,
+    _ body: (UnsafeBufferPointer<CInterop.PlatformUnicodeEncoding.CodeUnit>) throws -> T
+  ) rethrows -> T {
+    precondition(range.lowerBound >= startIndex)
+    precondition(range.upperBound <= endIndex)
+    return try withCodeUnits { buffer in
+      // The SystemString owns the contiguous storage for the complete closure.
+      // The validated range determines both the offset and byte count, and the
+      // derived pointer never escapes this borrow scope.
+      let start = buffer.baseAddress.map {
+        $0.advanced(by: range.lowerBound - startIndex)
+      }
+      return try body(UnsafeBufferPointer(
+        start: start,
+        count: range.upperBound - range.lowerBound
+      ))
+    }
+  }
 }
 
 extension Slice where Base == SystemString {
   internal func withCodeUnits<T>(
     _ f: (UnsafeBufferPointer<CInterop.PlatformUnicodeEncoding.CodeUnit>) throws -> T
   ) rethrows -> T {
-    try base.withCodeUnits {
-      try f(UnsafeBufferPointer(rebasing: $0[indices]))
-    }
+    try base.withCodeUnits(in: startIndex..<endIndex, f)
   }
 
   internal var string: String {

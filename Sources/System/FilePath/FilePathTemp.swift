@@ -9,6 +9,11 @@
 
 // MARK: - API
 
+internal struct TemporaryFilePathCleanupError: Error {
+  internal let operationError: any Error
+  internal let cleanupError: any Error
+}
+
 /// Create a temporary path for the duration of the closure.
 ///
 /// - Parameters:
@@ -23,11 +28,22 @@ internal func withTemporaryFilePath<R>(
   _ body: (FilePath) throws -> R
 ) throws -> R {
   let temporaryDir = try createUniqueTemporaryDirectory(basename: basename)
-  defer {
-    try? _recursiveRemove(at: temporaryDir)
+  let result: R
+  do {
+    result = try body(temporaryDir)
+  } catch let operationError {
+    do {
+      try _recursiveRemove(at: temporaryDir)
+    } catch let cleanupError {
+      throw TemporaryFilePathCleanupError(
+        operationError: operationError,
+        cleanupError: cleanupError
+      )
+    }
+    throw operationError
   }
-
-  return try body(temporaryDir)
+  try _recursiveRemove(at: temporaryDir)
+  return result
 }
 
 // MARK: - Internals

@@ -9,6 +9,17 @@
 
 @available(System 0.0.1, *)
 extension FileDescriptor {
+  /// Reports both an operation failure and the failure to close its descriptor.
+  public struct CloseAfterError: Error {
+    public let operationError: any Error
+    public let closeError: any Error
+
+    public init(operationError: any Error, closeError: any Error) {
+      self.operationError = operationError
+      self.closeError = closeError
+    }
+  }
+
   /// Runs a closure and then closes the file descriptor, even if an error occurs.
   ///
   /// - Parameter body: The closure to run.
@@ -25,9 +36,16 @@ extension FileDescriptor {
     let result: R
     do {
       result = try body()
-    } catch {
-      _ = try? self.close() // Squash close error and throw closure's
-      throw error
+    } catch let operationError {
+      do {
+        try self.close()
+      } catch let closeError {
+        throw CloseAfterError(
+          operationError: operationError,
+          closeError: closeError
+        )
+      }
+      throw operationError
     }
     try self.close()
     return result
@@ -46,34 +64,82 @@ extension FileDescriptor {
   /// increments that position by the number of bytes written.
   /// See also ``seek(offset:from:)``.
   ///
-  /// If `sequence` doesn't implement
-  /// the <doc://com.apple.documentation/documentation/swift/sequence/3128824-withcontiguousstorageifavailable> method,
-  /// temporary space will be allocated as needed.
+  /// This generic fallback materializes `sequence` into one temporary buffer.
+  /// Use the array, array-slice, contiguous-array, or raw-buffer overload to
+  /// borrow existing contiguous storage without an additional copy.
   @_alwaysEmitIntoClient
   @discardableResult
   public func writeAll<S: Sequence>(
     _ sequence: S
   ) throws -> Int where S.Element == UInt8 {
-    return try _writeAll(sequence).get()
+    return try _systemGetInt(_writeAll(sequence))
+  }
+
+  @_alwaysEmitIntoClient
+  @discardableResult
+  public func writeAll(_ bytes: [UInt8]) throws -> Int {
+    try bytes.withUnsafeBytes { buffer in
+      try writeAll(buffer)
+    }
+  }
+
+  @_alwaysEmitIntoClient
+  @discardableResult
+  public func writeAll(_ bytes: ArraySlice<UInt8>) throws -> Int {
+    try bytes.withUnsafeBufferPointer { buffer in
+      try writeAll(UnsafeRawBufferPointer(buffer))
+    }
+  }
+
+  @_alwaysEmitIntoClient
+  @discardableResult
+  public func writeAll(_ bytes: ContiguousArray<UInt8>) throws -> Int {
+    try bytes.withUnsafeBufferPointer { buffer in
+      try writeAll(UnsafeRawBufferPointer(buffer))
+    }
+  }
+
+  /// Writes every byte in a borrowed contiguous buffer.
+  ///
+  /// The buffer is borrowed for the duration of this synchronous operation and
+  /// is not copied or retained.
+  @_alwaysEmitIntoClient
+  @discardableResult
+  public func writeAll(_ buffer: UnsafeRawBufferPointer) throws -> Int {
+    try _systemGetInt(_writeAll(buffer))
   }
 
   @usableFromInline
   internal func _writeAll<S: Sequence>(
     _ sequence: S
   ) -> Result<Int, Errno> where S.Element == UInt8 {
-    sequence._withRawBufferPointer { buffer in
-      var idx = 0
-      while idx < buffer.count {
-        switch _write(
-          UnsafeRawBufferPointer(rebasing: buffer[idx...]), retryOnInterrupt: true
-        ) {
-        case .success(let numBytes): idx += numBytes
-        case .failure(let err): return .failure(err)
-        }
+    let bytes = [UInt8](sequence)
+    return bytes.withUnsafeBytes { _writeAll($0) }
+  }
+
+  @usableFromInline
+  internal func _writeAll(
+    _ buffer: UnsafeRawBufferPointer
+  ) -> Result<Int, Errno> {
+    var index = 0
+    while index < buffer.count {
+      // The caller owns the storage throughout this synchronous loop. The
+      // checked offset and remaining count keep the derived pointer in bounds,
+      // and the pointer does not escape the syscall boundary.
+      let start = buffer.baseAddress.map { $0.advanced(by: index) }
+      let remaining = UnsafeRawBufferPointer(
+        start: start,
+        count: buffer.count - index
+      )
+      switch _write(remaining, retryOnInterrupt: true) {
+      case .success(let numBytes):
+        guard numBytes > 0 else { return .failure(.ioError) }
+        index += numBytes
+      case .failure(let error): return .failure(error)
       }
-      assert(idx == buffer.count)
-      return .success(buffer.count)
     }
+    assert(index == buffer.count)
+    return .success(buffer.count)
   }
 
   /// Writes a sequence of bytes to the given offset.
@@ -88,35 +154,113 @@ extension FileDescriptor {
   /// Unlike ``writeAll(_:)``,
   /// this method preserves the file descriptor's existing offset.
   ///
-  /// If `sequence` doesn't implement
-  /// the <doc://com.apple.documentation/documentation/swift/sequence/3128824-withcontiguousstorageifavailable> method,
-  /// temporary space will be allocated as needed.
+  /// This generic fallback materializes `sequence` into one temporary buffer.
+  /// Use the array, array-slice, contiguous-array, or raw-buffer overload to
+  /// borrow existing contiguous storage without an additional copy.
   @_alwaysEmitIntoClient
   @discardableResult
   public func writeAll<S: Sequence>(
     toAbsoluteOffset offset: Int64, _ sequence: S
   ) throws -> Int where S.Element == UInt8 {
-    try _writeAll(toAbsoluteOffset: offset, sequence).get()
+    try _systemGetInt(_writeAll(toAbsoluteOffset: offset, sequence))
+  }
+
+  @_alwaysEmitIntoClient
+  @discardableResult
+  public func writeAll(
+    toAbsoluteOffset offset: Int64,
+    _ bytes: [UInt8]
+  ) throws -> Int {
+    try bytes.withUnsafeBytes { buffer in
+      try writeAll(toAbsoluteOffset: offset, buffer)
+    }
+  }
+
+  @_alwaysEmitIntoClient
+  @discardableResult
+  public func writeAll(
+    toAbsoluteOffset offset: Int64,
+    _ bytes: ArraySlice<UInt8>
+  ) throws -> Int {
+    try bytes.withUnsafeBufferPointer { buffer in
+      try writeAll(
+        toAbsoluteOffset: offset,
+        UnsafeRawBufferPointer(buffer)
+      )
+    }
+  }
+
+  @_alwaysEmitIntoClient
+  @discardableResult
+  public func writeAll(
+    toAbsoluteOffset offset: Int64,
+    _ bytes: ContiguousArray<UInt8>
+  ) throws -> Int {
+    try bytes.withUnsafeBufferPointer { buffer in
+      try writeAll(
+        toAbsoluteOffset: offset,
+        UnsafeRawBufferPointer(buffer)
+      )
+    }
+  }
+
+  /// Writes every byte in a borrowed contiguous buffer at an absolute offset.
+  ///
+  /// The buffer is borrowed for the duration of this synchronous operation and
+  /// is not copied or retained.
+  @_alwaysEmitIntoClient
+  @discardableResult
+  public func writeAll(
+    toAbsoluteOffset offset: Int64,
+    _ buffer: UnsafeRawBufferPointer
+  ) throws -> Int {
+    try _systemGetInt(_writeAll(toAbsoluteOffset: offset, buffer))
   }
 
   @usableFromInline
   internal func _writeAll<S: Sequence>(
     toAbsoluteOffset offset: Int64, _ sequence: S
   ) -> Result<Int, Errno> where S.Element == UInt8 {
-    sequence._withRawBufferPointer { buffer in
-      var idx = 0
-      while idx < buffer.count {
-        switch _write(
-          toAbsoluteOffset: offset + Int64(idx),
-          UnsafeRawBufferPointer(rebasing: buffer[idx...]),
-          retryOnInterrupt: true
-        ) {
-        case .success(let numBytes): idx += numBytes
-        case .failure(let err): return .failure(err)
-        }
-      }
-      assert(idx == buffer.count)
-      return .success(buffer.count)
+    let bytes = [UInt8](sequence)
+    return bytes.withUnsafeBytes {
+      _writeAll(toAbsoluteOffset: offset, $0)
     }
+  }
+
+  @usableFromInline
+  internal func _writeAll(
+    toAbsoluteOffset offset: Int64,
+    _ buffer: UnsafeRawBufferPointer
+  ) -> Result<Int, Errno> {
+    if !buffer.isEmpty {
+      let (_, overflow) = offset.addingReportingOverflow(
+        Int64(buffer.count - 1)
+      )
+      guard !overflow else { return .failure(.overflow) }
+    }
+
+    var index = 0
+    while index < buffer.count {
+      // The caller owns the storage throughout this synchronous loop. The
+      // checked offset and remaining count keep the derived pointer in bounds,
+      // and the pointer does not escape the syscall boundary.
+      let start = buffer.baseAddress.map { $0.advanced(by: index) }
+      let remaining = UnsafeRawBufferPointer(
+        start: start,
+        count: buffer.count - index
+      )
+      switch _write(
+        toAbsoluteOffset: offset + Int64(index),
+        remaining,
+        retryOnInterrupt: true
+      ) {
+      case .success(let numBytes):
+        guard numBytes > 0 else { return .failure(.ioError) }
+        index += numBytes
+      case .failure(let error): return .failure(error)
+      }
+    }
+    assert(index == buffer.count)
+    return .success(buffer.count)
   }
 }

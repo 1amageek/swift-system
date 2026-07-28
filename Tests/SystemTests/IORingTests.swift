@@ -44,14 +44,18 @@ func isUringEnabled() throws -> Bool {
     }
 
     // The ideal test uses /proc/sys/kernel/io_uring_disabled (Linux >= 6.6).
-    if let fd = try? FileDescriptor.open(
-        "/proc/sys/kernel/io_uring_disabled", .readOnly)
-    {
-        defer { try? fd.close() }
+    do {
+        let fd = try FileDescriptor.open(
+            "/proc/sys/kernel/io_uring_disabled", .readOnly)
+        defer { XCTAssertNoThrow(try fd.close()) }
         let buffer = UnsafeMutableRawBufferPointer.allocate(byteCount: 1, alignment: 1)
         defer { buffer.deallocate() }
         let n = try fd.read(into: buffer)
         return n == 1 && (buffer.load(as: UInt8.self) == UInt8(ascii: "0"))
+    } catch let error as Errno where error == .noSuchFileOrDirectory {
+        // Older kernels do not expose this control file.
+    } catch {
+        throw error
     }
 
     // Fallback for older kernels: simply attempt io_uring_setup.
@@ -69,7 +73,7 @@ func isUringEnabled() throws -> Bool {
             throw err
         }
     }
-    try? FileDescriptor(rawValue: raw).close()
+    try FileDescriptor(rawValue: raw).close()
     return true
 }
 
@@ -288,7 +292,7 @@ final class IORingTests: XCTestCase {
         guard uringEnabled else { return }
         var ring = try IORing(queueDepth: 4)
         let efd = FileDescriptor(rawValue: eventfd(0, Int32(EFD_SEMAPHORE)))
-        defer { try? efd.close() }
+        defer { XCTAssertNoThrow(try efd.close()) }
 
         try ring.registerEventFD(efd)
         do throws(Errno) {

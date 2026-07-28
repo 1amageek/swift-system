@@ -11,7 +11,7 @@
 /// occurred.
 @frozen
 @available(System 0.0.1, *)
-public struct Errno: RawRepresentable, Error, Hashable, Codable {
+public struct Errno: RawRepresentable, Error, Hashable {
   /// The raw C error number.
   @_alwaysEmitIntoClient
   public let rawValue: CInt
@@ -1390,6 +1390,11 @@ public struct Errno: RawRepresentable, Error, Hashable, Codable {
   public static var EOPNOTSUPP: Errno { notSupportedOnSocket }
 }
 
+#if !hasFeature(Embedded)
+@available(System 0.0.1, *)
+extension Errno: Codable {}
+#endif
+
 // Constants defined in header but not man page
 @available(System 0.0.1, *)
 extension Errno {
@@ -1570,4 +1575,3 @@ extension Errno {
     return lhs == value
   }
 }
-

@@ -74,9 +74,9 @@ extension FileDescriptor {
     permissions: FilePermissions? = nil,
     retryOnInterrupt: Bool = true
   ) throws -> FileDescriptor {
-    try FileDescriptor._open(
+    try _systemGetFileDescriptor(FileDescriptor._open(
       path, mode, options: options, permissions: permissions, retryOnInterrupt: retryOnInterrupt
-    ).get()
+    ))
   }
 
   @usableFromInline
@@ -98,7 +98,7 @@ extension FileDescriptor {
       }
       return system_open(path, oFlag)
     }
-    return descOrError.map { FileDescriptor(rawValue: $0) }
+    return _systemMapFileDescriptor(descOrError)
   }
   #else
   /// Opens or creates a file for reading or writing.
@@ -125,9 +125,9 @@ extension FileDescriptor {
     permissions: FilePermissions? = nil,
     retryOnInterrupt: Bool = true
   ) throws -> FileDescriptor {
-    try FileDescriptor._open(
+    try _systemGetFileDescriptor(FileDescriptor._open(
       path, mode, options: options, permissions: permissions, retryOnInterrupt: retryOnInterrupt
-    ).get()
+    ))
   }
 
   @usableFromInline
@@ -145,7 +145,7 @@ extension FileDescriptor {
       }
       return system_open(path, oFlag)
     }
-    return descOrError.map { FileDescriptor(rawValue: $0) }
+    return _systemMapFileDescriptor(descOrError)
   }
   #endif
 
@@ -157,7 +157,7 @@ extension FileDescriptor {
   ///
   /// The corresponding C function is `close`.
   @_alwaysEmitIntoClient
-  public func close() throws { try _close().get() }
+  public func close() throws { try _systemGetVoid(_close()) }
 
   @usableFromInline
   internal func _close() -> Result<(), Errno> {
@@ -178,7 +178,7 @@ extension FileDescriptor {
   public func seek(
     offset: Int64, from whence: FileDescriptor.SeekOrigin
   ) throws -> Int64 {
-    try _seek(offset: offset, from: whence).get()
+    try _systemGetInt64(_seek(offset: offset, from: whence))
   }
 
   @usableFromInline
@@ -223,7 +223,7 @@ extension FileDescriptor {
     into buffer: UnsafeMutableRawBufferPointer,
     retryOnInterrupt: Bool = true
   ) throws -> Int {
-    try _read(into: buffer, retryOnInterrupt: retryOnInterrupt).get()
+    try _systemGetInt(_read(into: buffer, retryOnInterrupt: retryOnInterrupt))
   }
 
   @usableFromInline
@@ -260,11 +260,11 @@ extension FileDescriptor {
     into buffer: UnsafeMutableRawBufferPointer,
     retryOnInterrupt: Bool = true
   ) throws -> Int {
-    try _read(
+    try _systemGetInt(_read(
       fromAbsoluteOffset: offset,
       into: buffer,
       retryOnInterrupt: retryOnInterrupt
-    ).get()
+    ))
   }
 
   @usableFromInline
@@ -312,7 +312,7 @@ extension FileDescriptor {
     _ buffer: UnsafeRawBufferPointer,
     retryOnInterrupt: Bool = true
   ) throws -> Int {
-    try _write(buffer, retryOnInterrupt: retryOnInterrupt).get()
+    try _systemGetInt(_write(buffer, retryOnInterrupt: retryOnInterrupt))
   }
 
   @usableFromInline
@@ -346,7 +346,8 @@ extension FileDescriptor {
     _ buffer: UnsafeRawBufferPointer,
     retryOnInterrupt: Bool = true
   ) throws -> Int {
-    try _write(toAbsoluteOffset: offset, buffer, retryOnInterrupt: retryOnInterrupt).get()
+    try _systemGetInt(
+      _write(toAbsoluteOffset: offset, buffer, retryOnInterrupt: retryOnInterrupt))
   }
 
   @usableFromInline
@@ -410,7 +411,8 @@ extension FileDescriptor {
     as target: FileDescriptor? = nil,
     retryOnInterrupt: Bool = true
   ) throws -> FileDescriptor {
-    try _duplicate(as: target, retryOnInterrupt: retryOnInterrupt).get()
+    try _systemGetFileDescriptor(
+      _duplicate(as: target, retryOnInterrupt: retryOnInterrupt))
   }
 
   /// Duplicate this file descriptor and return the newly created copy.
@@ -457,7 +459,11 @@ extension FileDescriptor {
     options: DuplicateOptions,
     retryOnInterrupt: Bool = true
   ) throws(Errno) -> FileDescriptor {
-    try _duplicate(as: target, options: options.rawValue, retryOnInterrupt: retryOnInterrupt).get()
+    try _systemGetFileDescriptor(
+      _duplicate(
+        as: target,
+        options: options.rawValue,
+        retryOnInterrupt: retryOnInterrupt))
   }
 
   @available(System 0.0.2, *)
@@ -466,13 +472,14 @@ extension FileDescriptor {
     as target: FileDescriptor?,
     retryOnInterrupt: Bool
   ) -> Result<FileDescriptor, Errno> {
-    valueOrErrno(retryOnInterrupt: retryOnInterrupt) {
+    let result = valueOrErrno(retryOnInterrupt: retryOnInterrupt) {
       if let target {
         system_dup2(self.rawValue, target.rawValue)
       } else {
         system_dup(self.rawValue)
       }
-    }.map(FileDescriptor.init(rawValue:))
+    }
+    return _systemMapFileDescriptor(result)
   }
 
   @available(Windows, unavailable)
@@ -487,9 +494,10 @@ extension FileDescriptor {
     options: Int32,
     retryOnInterrupt: Bool
   ) -> Result<FileDescriptor, Errno> {
-    valueOrErrno(retryOnInterrupt: retryOnInterrupt) {
+    let result = valueOrErrno(retryOnInterrupt: retryOnInterrupt) {
       system_dup3(self.rawValue, target.rawValue, options)
-    }.map(FileDescriptor.init(rawValue:))
+    }
+    return _systemMapFileDescriptor(result)
   }
 
   @_alwaysEmitIntoClient
@@ -525,7 +533,7 @@ extension FileDescriptor {
   @available(System 1.1.0, *)
   public static func pipe(
   ) throws -> (readEnd: FileDescriptor, writeEnd: FileDescriptor) {
-    try _pipe().get()
+    try _systemGetFileDescriptorPair(_pipe())
   }
 
   /// Creates a unidirectional data channel, which can be used for
@@ -551,7 +559,7 @@ extension FileDescriptor {
   public static func pipe(
     options: PipeOptions
   ) throws(Errno) -> (readEnd: FileDescriptor, writeEnd: FileDescriptor) {
-    try _pipe(options: options.rawValue).get()
+    try _systemGetFileDescriptorPair(_pipe(options: options.rawValue))
   }
 
   @available(System 1.1.0, *)
@@ -561,9 +569,15 @@ extension FileDescriptor {
     var fds: (Int32, Int32) = (-1, -1)
     return withUnsafeMutablePointer(to: &fds) { pointer in
       pointer.withMemoryRebound(to: Int32.self, capacity: 2) { fds in
-        valueOrErrno(retryOnInterrupt: false) {
+        let result = valueOrErrno(retryOnInterrupt: false) {
           system_pipe(fds)
-        }.map { _ in (.init(rawValue: fds[0]), .init(rawValue: fds[1])) }
+        }
+        switch result {
+        case .success:
+          return .success((.init(rawValue: fds[0]), .init(rawValue: fds[1])))
+        case .failure(let error):
+          return .failure(error)
+        }
       }
     }
   }
@@ -580,9 +594,15 @@ extension FileDescriptor {
     var fds: (Int32, Int32) = (-1, -1)
     return withUnsafeMutablePointer(to: &fds) { pointer in
       pointer.withMemoryRebound(to: Int32.self, capacity: 2) { fds in
-        valueOrErrno(retryOnInterrupt: false) {
+        let result = valueOrErrno(retryOnInterrupt: false) {
           system_pipe2(fds, options)
-        }.map { _ in (.init(rawValue: fds[0]), .init(rawValue: fds[1])) }
+        }
+        switch result {
+        case .success:
+          return .success((.init(rawValue: fds[0]), .init(rawValue: fds[1])))
+        case .failure(let error):
+          return .failure(error)
+        }
       }
     }
   }
@@ -623,10 +643,10 @@ extension FileDescriptor {
     to newSize: Int64,
     retryOnInterrupt: Bool = true
   ) throws {
-    try _resize(
+    try _systemGetVoid(_resize(
       to: newSize,
       retryOnInterrupt: retryOnInterrupt
-    ).get()
+    ))
   }
 
   @available(System 1.2.0, *)

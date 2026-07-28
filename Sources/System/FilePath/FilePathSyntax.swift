@@ -205,7 +205,11 @@ extension FilePath {
   ///   * `\\?\UNC\server\share\bar.exe => bar.exe`
   ///   * `\\server\share               => nil`
   ///   * `\\?\UNC\server\share\        => nil`
-  public var lastComponent: Component? { components.last }
+  public var lastComponent: Component? {
+    let view = components
+    guard view.startIndex != view.endIndex else { return nil }
+    return view[view.index(before: view.endIndex)]
+  }
 
   /// Creates a new path with everything up to but not including
   /// `lastComponent`.
@@ -267,7 +271,7 @@ extension FilePath.Component {
   ///   * `..         => nil`
   public var `extension`: String? {
     guard let range = _extensionRange() else { return nil }
-    return _slice[range].string
+    return _string(in: range)
   }
 
   /// The non-extension portion of this file or directory  component.
@@ -279,7 +283,7 @@ extension FilePath.Component {
   ///   * `.hidden => .hidden`
   ///   * `..      => ..`
   public var stem: String {
-    _slice[_stemRange()].string
+    _string(in: _stemRange())
   }
 }
 

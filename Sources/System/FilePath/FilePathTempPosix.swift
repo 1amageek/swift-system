@@ -18,6 +18,7 @@ import Glibc
 import CSystem
 import Musl
 #elseif canImport(WASILibc)
+import CSystem
 import WASILibc
 #elseif canImport(Android)
 import CSystem
@@ -45,17 +46,27 @@ internal func _recursiveRemove(
   at path: FilePath
 ) throws {
   let dirfd = try FileDescriptor.open(path, .readOnly, options: .directory)
-  defer {
-    try? dirfd.close()
-  }
 
   let dot: (CInterop.PlatformChar, CInterop.PlatformChar) = (46, 0)
-  try withUnsafeBytes(of: dot) {
-    try recursiveRemove(
-      in: dirfd.rawValue,
-      name: $0.assumingMemoryBound(to: CInterop.PlatformChar.self).baseAddress!
-    )
+  do {
+    try withUnsafeBytes(of: dot) {
+      try recursiveRemove(
+        in: dirfd.rawValue,
+        name: $0.assumingMemoryBound(to: CInterop.PlatformChar.self).baseAddress!
+      )
+    }
+  } catch let operationError {
+    do {
+      try dirfd.close()
+    } catch let closeError {
+      throw FileDescriptor.CloseAfterError(
+        operationError: operationError,
+        closeError: closeError
+      )
+    }
+    throw operationError
   }
+  try dirfd.close()
 
   try path.withPlatformString {
     if system_rmdir($0) != 0 {

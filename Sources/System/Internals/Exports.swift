@@ -32,6 +32,8 @@ import Android
 #error("Unsupported Platform")
 #endif
 
+import Synchronization
+
 internal typealias _COffT = off_t
 
 // MARK: syscalls and variables
@@ -189,18 +191,20 @@ internal typealias _PlatformTLSKey = DWORD
 internal final class _PlatformTLSKey {
   fileprivate init() {}
 }
-private final class TLSStorage: @unchecked Sendable {
-  var storage = [ObjectIdentifier: UnsafeMutableRawPointer]()
-}
-private let sharedTLSStorage = TLSStorage()
+private let sharedTLSStorage = Mutex(
+  [ObjectIdentifier: UnsafeMutableRawPointer]())
 
 func pthread_setspecific(_ key: _PlatformTLSKey, _ p: UnsafeMutableRawPointer?) -> Int {
-  sharedTLSStorage.storage[ObjectIdentifier(key)] = p
+  sharedTLSStorage.withLock { storage in
+    storage[ObjectIdentifier(key)] = p
+  }
   return 0
 }
 
 func pthread_getspecific(_ key: _PlatformTLSKey) -> UnsafeMutableRawPointer? {
-  sharedTLSStorage.storage[ObjectIdentifier(key)]
+  sharedTLSStorage.withLock { storage in
+    storage[ObjectIdentifier(key)]
+  }
 }
 #else
 internal typealias _PlatformTLSKey = pthread_key_t

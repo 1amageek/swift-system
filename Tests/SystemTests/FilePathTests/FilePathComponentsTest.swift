@@ -102,6 +102,11 @@ struct TestPathComponents: TestCase {
 
 @available(System 0.0.2, *)
 final class FilePathComponentsTest: XCTestCase {
+  func testSystemStringInitializer() {
+    let view = FilePath.ComponentView(SystemString("alpha/beta"))
+    XCTAssertEqual(Array(view), ["alpha", "beta"])
+  }
+
   func testAdHocRRC() {
     var path: FilePath = "/usr/local/bin"
 

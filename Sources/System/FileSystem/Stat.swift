@@ -29,6 +29,16 @@ import Android
 #error("Unsupported Platform")
 #endif
 
+@usableFromInline
+internal func _systemGetStat(
+  _ result: Result<CInterop.Stat, Errno>
+) throws(Errno) -> CInterop.Stat {
+  switch result {
+  case .success(let value): return value
+  case .failure(let error): throw error
+  }
+}
+
 // MARK: - Stat
 
 /// A Swift wrapper of the C `stat` struct.
@@ -50,7 +60,7 @@ public struct Stat: RawRepresentable, Sendable {
 
   /// Flags representing those passed to `fstatat()`.
   @frozen
-  public struct Flags: OptionSet, Sendable, Hashable, Codable {
+  public struct Flags: OptionSet, Sendable, Hashable {
 
     /// The raw C flags.
     @_alwaysEmitIntoClient
@@ -102,13 +112,13 @@ public struct Stat: RawRepresentable, Sendable {
     followTargetSymlink: Bool = true,
     retryOnInterrupt: Bool = true
   ) throws(Errno) {
-    self.rawValue = try path.withPlatformString {
+    self.rawValue = try _systemGetStat(path.withPlatformString {
       Self._stat(
         $0,
         followTargetSymlink: followTargetSymlink,
         retryOnInterrupt: retryOnInterrupt
       )
-    }.get()
+    })
   }
 
   /// Creates a `Stat` struct from an `UnsafePointer<CChar>` path.
@@ -125,11 +135,11 @@ public struct Stat: RawRepresentable, Sendable {
     followTargetSymlink: Bool = true,
     retryOnInterrupt: Bool = true
   ) throws(Errno) {
-    self.rawValue = try Self._stat(
+    self.rawValue = try _systemGetStat(Self._stat(
       path,
       followTargetSymlink: followTargetSymlink,
       retryOnInterrupt: retryOnInterrupt
-    ).get()
+    ))
   }
 
   @usableFromInline
@@ -139,13 +149,17 @@ public struct Stat: RawRepresentable, Sendable {
     retryOnInterrupt: Bool
   ) -> Result<CInterop.Stat, Errno> {
     var result = CInterop.Stat()
-    return nothingOrErrno(retryOnInterrupt: retryOnInterrupt) {
+    let operation = nothingOrErrno(retryOnInterrupt: retryOnInterrupt) {
       if followTargetSymlink {
         system_stat(ptr, &result)
       } else {
         system_lstat(ptr, &result)
       }
-    }.map { result }
+    }
+    switch operation {
+    case .success: return .success(result)
+    case .failure(let error): return .failure(error)
+    }
   }
 
   /// Creates a `Stat` struct from a `FileDescriptor`.
@@ -156,10 +170,10 @@ public struct Stat: RawRepresentable, Sendable {
     _ fd: FileDescriptor,
     retryOnInterrupt: Bool = true
   ) throws(Errno) {
-    self.rawValue = try Self._fstat(
+    self.rawValue = try _systemGetStat(Self._fstat(
       fd,
       retryOnInterrupt: retryOnInterrupt
-    ).get()
+    ))
   }
 
   @usableFromInline
@@ -168,9 +182,13 @@ public struct Stat: RawRepresentable, Sendable {
     retryOnInterrupt: Bool
   ) -> Result<CInterop.Stat, Errno> {
     var result = CInterop.Stat()
-    return nothingOrErrno(retryOnInterrupt: retryOnInterrupt) {
+    let operation = nothingOrErrno(retryOnInterrupt: retryOnInterrupt) {
       system_fstat(fd.rawValue, &result)
-    }.map { result }
+    }
+    switch operation {
+    case .success: return .success(result)
+    case .failure(let error): return .failure(error)
+    }
   }
 
   /// Creates a `Stat` struct from a `FilePath` and `Flags`.
@@ -184,14 +202,14 @@ public struct Stat: RawRepresentable, Sendable {
     flags: Stat.Flags,
     retryOnInterrupt: Bool = true
   ) throws(Errno) {
-    self.rawValue = try path.withPlatformString {
+    self.rawValue = try _systemGetStat(path.withPlatformString {
       Self._fstatat(
         $0,
         relativeTo: _AT_FDCWD,
         flags: flags,
         retryOnInterrupt: retryOnInterrupt
       )
-    }.get()
+    })
   }
 
   /// Creates a `Stat` struct from a `FilePath` and `Flags`,
@@ -208,14 +226,14 @@ public struct Stat: RawRepresentable, Sendable {
     flags: Stat.Flags,
     retryOnInterrupt: Bool = true
   ) throws(Errno) {
-    self.rawValue = try path.withPlatformString {
+    self.rawValue = try _systemGetStat(path.withPlatformString {
       Self._fstatat(
         $0,
         relativeTo: fd.rawValue,
         flags: flags,
         retryOnInterrupt: retryOnInterrupt
       )
-    }.get()
+    })
   }
 
   /// Creates a `Stat` struct from an `UnsafePointer<CChar>` path and `Flags`.
@@ -229,12 +247,12 @@ public struct Stat: RawRepresentable, Sendable {
     flags: Stat.Flags,
     retryOnInterrupt: Bool = true
   ) throws(Errno) {
-    self.rawValue = try Self._fstatat(
+    self.rawValue = try _systemGetStat(Self._fstatat(
       path,
       relativeTo: _AT_FDCWD,
       flags: flags,
       retryOnInterrupt: retryOnInterrupt
-    ).get()
+    ))
   }
 
   /// Creates a `Stat` struct from an `UnsafePointer<CChar>` path and `Flags`,
@@ -251,12 +269,12 @@ public struct Stat: RawRepresentable, Sendable {
     flags: Stat.Flags,
     retryOnInterrupt: Bool = true
   ) throws(Errno) {
-    self.rawValue = try Self._fstatat(
+    self.rawValue = try _systemGetStat(Self._fstatat(
       path,
       relativeTo: fd.rawValue,
       flags: flags,
       retryOnInterrupt: retryOnInterrupt
-    ).get()
+    ))
   }
 
   @usableFromInline
@@ -267,9 +285,13 @@ public struct Stat: RawRepresentable, Sendable {
     retryOnInterrupt: Bool
   ) -> Result<CInterop.Stat, Errno> {
     var result = CInterop.Stat()
-    return nothingOrErrno(retryOnInterrupt: retryOnInterrupt) {
+    let operation = nothingOrErrno(retryOnInterrupt: retryOnInterrupt) {
       system_fstatat(fd, path, &result, flags.rawValue)
-    }.map { result }
+    }
+    switch operation {
+    case .success: return .success(result)
+    case .failure(let error): return .failure(error)
+    }
   }
 
 
@@ -534,6 +556,11 @@ public struct Stat: RawRepresentable, Sendable {
   }
   #endif
 }
+
+#if !hasFeature(Embedded)
+@available(System 1.7.0, *)
+extension Stat.Flags: Codable {}
+#endif
 
 // MARK: - Equatable and Hashable
 

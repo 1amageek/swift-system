@@ -20,6 +20,10 @@ import Android
 import CSystem
 #endif
 
+private enum FileOperationTestError: Error {
+  case expected
+}
+
 @available(System 0.0.1, *)
 final class FileOperationsTest: XCTestCase {
   #if ENABLE_MOCKING && !os(WASI) // Would need to use _getConst funcs from CSystem
@@ -153,8 +157,81 @@ final class FileOperationsTest: XCTestCase {
     }
   }
 
-  func testHelpers() {
-    // TODO: Test writeAll, writeAll(toAbsoluteOffset), closeAfter
+  func testHelpers() throws {
+    try withTemporaryFilePath(basename: "testHelpers") { path in
+      let file = path.appending("helpers.txt")
+      let descriptor = try FileDescriptor.open(
+        file,
+        .readWrite,
+        options: [.create, .truncate],
+        permissions: .ownerReadWrite
+      )
+      try descriptor.closeAfter {
+        XCTAssertEqual(try descriptor.writeAll([1, 2, 3]), 3)
+        XCTAssertEqual(
+          try [UInt8(4), UInt8(5)].withUnsafeBytes {
+            try descriptor.writeAll(toAbsoluteOffset: 1, $0)
+          },
+          2
+        )
+        XCTAssertEqual(
+          try descriptor.writeAll(AnySequence([6, 7])),
+          2
+        )
+        XCTAssertEqual(
+          try descriptor.writeAll(ContiguousArray<UInt8>([8, 9])),
+          2
+        )
+        let slice = [UInt8(10), UInt8(11), UInt8(12)][0...1]
+        XCTAssertEqual(try descriptor.writeAll(slice), 2)
+        XCTAssertThrowsError(
+          try descriptor.writeAll(
+            toAbsoluteOffset: .max,
+            [8, 9]
+          )
+        ) { error in
+          XCTAssertEqual(error as? Errno, .overflow)
+        }
+      }
+
+      let reader = try FileDescriptor.open(file, .readOnly)
+      try reader.closeAfter {
+        var bytes = [UInt8](repeating: 0, count: 9)
+        let count = try bytes.withUnsafeMutableBytes {
+          try reader.read(into: $0)
+        }
+        XCTAssertEqual(count, 9)
+        XCTAssertEqual(bytes, [1, 4, 5, 6, 7, 8, 9, 10, 11])
+      }
+    }
+  }
+
+  func testCloseAfterPreservesOperationAndCloseErrors() throws {
+    try withTemporaryFilePath(basename: "testCloseAfterErrors") { path in
+      let descriptor = try FileDescriptor.open(
+        path.appending("close.txt"),
+        .writeOnly,
+        options: [.create, .truncate],
+        permissions: .ownerReadWrite
+      )
+
+      XCTAssertThrowsError(
+        try descriptor.closeAfter {
+          try descriptor.close()
+          throw FileOperationTestError.expected
+        }
+      ) { error in
+        guard let closeAfterError = error as? FileDescriptor.CloseAfterError else {
+          XCTFail("Expected FileDescriptor.CloseAfterError")
+          return
+        }
+        XCTAssertTrue(closeAfterError.operationError is FileOperationTestError)
+        XCTAssertEqual(
+          closeAfterError.closeError as? Errno,
+          .badFileDescriptor
+        )
+      }
+    }
   }
 
   #if !os(WASI) // WASI has no pipe
@@ -219,9 +296,11 @@ final class FileOperationsTest: XCTestCase {
         try fd3.close()
         XCTFail("Should be unreachable")
       } catch {
-        if let error = try? XCTUnwrap(error as? Errno) {
-          XCTAssertEqual(error, .badFileDescriptor)
+        guard let error = error as? Errno else {
+          XCTFail("Expected Errno")
+          return
         }
+        XCTAssertEqual(error, .badFileDescriptor)
       }
 
       // dup2() accepts two equal parameters.
@@ -233,9 +312,11 @@ final class FileOperationsTest: XCTestCase {
         try fd4.close()
         XCTFail("Should be unreachable")
       } catch {
-        if let error = try? XCTUnwrap(error as? Errno) {
-          XCTAssertEqual(error, .badFileDescriptor)
+        guard let error = error as? Errno else {
+          XCTFail("Expected Errno")
+          return
         }
+        XCTAssertEqual(error, .badFileDescriptor)
       }
     }
   }
@@ -259,9 +340,11 @@ final class FileOperationsTest: XCTestCase {
       do {
         try fd3.close()
       } catch {
-        if let error = try? XCTUnwrap(error as? Errno) {
-          XCTAssertEqual(error, .badFileDescriptor)
+        guard let error = error as? Errno else {
+          XCTFail("Expected Errno")
+          return
         }
+        XCTAssertEqual(error, .badFileDescriptor)
       }
 
       // dup3() does not accept two equal parameters.
@@ -269,9 +352,11 @@ final class FileOperationsTest: XCTestCase {
         _ = try fd1.duplicate(as: fd1, options: [])
         XCTFail("Should be unreachable")
       } catch {
-        if let error = try? XCTUnwrap(error as? Errno) {
-          XCTAssertEqual(error, .invalidArgument)
+        guard let error = error as? Errno else {
+          XCTFail("Expected Errno")
+          return
         }
+        XCTAssertEqual(error, .invalidArgument)
       }
     }
   }
@@ -380,4 +465,3 @@ final class FileOperationsTest: XCTestCase {
     }
   }
 }
-

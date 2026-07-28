@@ -8,6 +8,68 @@
 */
 
 // Results in errno if i == -1
+@usableFromInline
+internal func _systemGetFileDescriptor(
+  _ result: Result<FileDescriptor, Errno>
+) throws(Errno) -> FileDescriptor {
+  switch result {
+  case .success(let value): return value
+  case .failure(let error): throw error
+  }
+}
+
+@usableFromInline
+internal func _systemGetInt(_ result: Result<Int, Errno>) throws(Errno) -> Int {
+  switch result {
+  case .success(let value): return value
+  case .failure(let error): throw error
+  }
+}
+
+@usableFromInline
+internal func _systemGetInt64(_ result: Result<Int64, Errno>) throws(Errno) -> Int64 {
+  switch result {
+  case .success(let value): return value
+  case .failure(let error): throw error
+  }
+}
+
+@usableFromInline
+internal func _systemGetCInt(_ result: Result<CInt, Errno>) throws(Errno) -> CInt {
+  switch result {
+  case .success(let value): return value
+  case .failure(let error): throw error
+  }
+}
+
+@usableFromInline
+internal func _systemGetVoid(_ result: Result<Void, Errno>) throws(Errno) {
+  switch result {
+  case .success: return
+  case .failure(let error): throw error
+  }
+}
+
+@usableFromInline
+internal func _systemGetFileDescriptorPair(
+  _ result: Result<(readEnd: FileDescriptor, writeEnd: FileDescriptor), Errno>
+) throws(Errno) -> (readEnd: FileDescriptor, writeEnd: FileDescriptor) {
+  switch result {
+  case .success(let value): return value
+  case .failure(let error): throw error
+  }
+}
+
+@usableFromInline
+internal func _systemMapFileDescriptor(
+  _ result: Result<CInt, Errno>
+) -> Result<FileDescriptor, Errno> {
+  switch result {
+  case .success(let value): return .success(FileDescriptor(rawValue: value))
+  case .failure(let error): return .failure(error)
+  }
+}
+
 @available(System 0.0.1, *)
 private func valueOrErrno<I: FixedWidthInteger>(
   _ i: I
@@ -19,7 +81,10 @@ private func valueOrErrno<I: FixedWidthInteger>(
 private func nothingOrErrno<I: FixedWidthInteger>(
   _ i: I
 ) -> Result<(), Errno> {
-  valueOrErrno(i).map { _ in () }
+  switch valueOrErrno(i) {
+  case .success: return .success(())
+  case .failure(let error): return .failure(error)
+  }
 }
 
 @available(System 0.0.1, *)
@@ -40,7 +105,10 @@ internal func valueOrErrno<I: FixedWidthInteger>(
 internal func nothingOrErrno<I: FixedWidthInteger>(
   retryOnInterrupt: Bool, _ f: () -> I
 ) -> Result<(), Errno> {
-  valueOrErrno(retryOnInterrupt: retryOnInterrupt, f).map { _ in () }
+  switch valueOrErrno(retryOnInterrupt: retryOnInterrupt, f) {
+  case .success: return .success(())
+  case .failure(let error): return .failure(error)
+  }
 }
 
 // Run a precondition for debug client builds

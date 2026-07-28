@@ -47,7 +47,7 @@ private struct StatTests {
 
       let dirFD = try FileDescriptor.open(tempDir, .readOnly)
       defer {
-        try? dirFD.close()
+        do { try dirFD.close() } catch { Issue.record(error) }
       }
       let dirStatFromFD = try dirFD.stat()
       #expect(dirStatFromFD.type == .directory)
@@ -61,7 +61,7 @@ private struct StatTests {
       let tempFile = tempDir.appending("test.txt")
       let fileFD = try FileDescriptor.open(tempFile, .readWrite, options: .create, permissions: [.ownerReadWrite, .groupRead, .otherRead])
       defer {
-        try? fileFD.close()
+        do { try fileFD.close() } catch { Issue.record(error) }
       }
       try fileFD.writeAll("Hello, world!".utf8)
 
@@ -88,7 +88,7 @@ private struct StatTests {
       let symlinkPath = tempDir.appending("symlink")
       let targetFD = try FileDescriptor.open(targetFilePath, .readWrite, options: .create, permissions: .ownerReadWrite)
       defer {
-        try? targetFD.close()
+        do { try targetFD.close() } catch { Issue.record(error) }
       }
       try targetFD.writeAll(Array(repeating: UInt8(ascii: "A"), count: 1025))
 
@@ -104,7 +104,7 @@ private struct StatTests {
       #if SYSTEM_PACKAGE_DARWIN
       let symlinkFD = try FileDescriptor.open(symlinkPath, .readOnly, options: .symlink)
       defer {
-        try? symlinkFD.close()
+        do { try symlinkFD.close() } catch { Issue.record(error) }
       }
       #endif
 
@@ -253,7 +253,7 @@ private struct StatTests {
       let file1 = tempDir.appending("test1.txt")
       let fd1 = try FileDescriptor.open(file1, .writeOnly, options: .create, permissions: .ownerReadWrite)
       defer {
-        try? fd1.close()
+        do { try fd1.close() } catch { Issue.record(error) }
       }
 
       dirStat = try tempDir.stat()
@@ -335,7 +335,7 @@ private struct StatTests {
       let file2 = tempDir.appending("test2.txt")
       let fd2 = try FileDescriptor.open(file2, .writeOnly, options: .create, permissions: .ownerReadWrite)
       defer {
-        try? fd2.close()
+        do { try fd2.close() } catch { Issue.record(error) }
       }
 
       let stat2 = try file2.stat()
@@ -355,7 +355,7 @@ private struct StatTests {
       let filePath = tempDir.appending("test.txt")
       let fd = try FileDescriptor.open(filePath, .writeOnly, options: .create, permissions: .ownerReadWrite)
       defer {
-        try? fd.close()
+        do { try fd.close() } catch { Issue.record(error) }
       }
       var stat = try fd.stat()
       var flags = stat.flags
@@ -403,7 +403,7 @@ private struct StatTests {
       let file = tempDir.appending("test.txt")
       let fd = try FileDescriptor.open(
         file, .writeOnly, options: .create, permissions: .ownerReadWrite)
-      defer { try? fd.close() }
+      defer { do { try fd.close() } catch { Issue.record(error) } }
 
       // Two stats of the same, unchanged file compare equal and hash equal,
       // so they coalesce in a Set.

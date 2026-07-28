@@ -259,7 +259,7 @@ final class FileOperationsTestWindows: XCTestCase {
         options: [.create, .truncate],
         permissions: .ownerReadWrite
       )
-      defer { try? fd.close() }
+      defer { XCTAssertNoThrow(try fd.close()) }
 
       // Write some data first
       try fd.writeAll("test data".utf8)

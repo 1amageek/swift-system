@@ -35,7 +35,7 @@
 /// - Note: Only available on Unix-like platforms.
 @frozen
 @available(System 1.7.0, *)
-public struct FileType: RawRepresentable, Sendable, Hashable, Codable {
+public struct FileType: RawRepresentable, Sendable, Hashable {
 
   /// The raw file-type bits from the C mode.
   @_alwaysEmitIntoClient
@@ -105,4 +105,9 @@ public struct FileType: RawRepresentable, Sendable, Hashable, Codable {
   public static var whiteout: FileType { FileType(rawValue: _S_IFWHT) }
   #endif
 }
+
+#if !hasFeature(Embedded)
+@available(System 1.7.0, *)
+extension FileType: Codable {}
+#endif
 #endif

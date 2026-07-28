@@ -130,7 +130,7 @@ extension SystemString {
 
 // Unifying protocol for common functionality between roots, components,
 // and views onto SystemString and FilePath.
-internal protocol _StrSlice: _PlatformStringable, Hashable, Codable {
+internal protocol _StrSlice: _PlatformStringable, Hashable {
   var _storage: SystemString { get }
   var _range: Range<SystemString.Index> { get }
 
@@ -153,7 +153,13 @@ extension _StrSlice {
   internal func _withCodeUnits<T>(
     _ f: (UnsafeBufferPointer<CInterop.PlatformUnicodeEncoding.CodeUnit>) throws -> T
   ) rethrows -> T {
-    try _slice.withCodeUnits(f)
+    try _storage.withCodeUnits(in: _range, f)
+  }
+
+  internal func _string(in range: Range<SystemString.Index>) -> String {
+    _storage.withCodeUnits(in: range) {
+      String(decoding: $0, as: CInterop.PlatformUnicodeEncoding.self)
+    }
   }
 
   internal init?(_platformString s: UnsafePointer<CInterop.PlatformChar>) {
@@ -196,6 +202,14 @@ extension FilePath.Root: _PathSlice {
   }
 }
 
+#if !hasFeature(Embedded)
+@available(System 0.0.2, *)
+extension FilePath.Component: Codable {}
+
+@available(System 0.0.2, *)
+extension FilePath.Root: Codable {}
+#endif
+
 @available(System 0.0.1, *)
 extension FilePath: _PlatformStringable {
   func _withPlatformString<Result>(_ body: (UnsafePointer<CInterop.PlatformChar>) throws -> Result) rethrows -> Result {
@@ -212,21 +226,24 @@ extension FilePath: _PlatformStringable {
 extension FilePath.Component {
   // The index of the `.` denoting an extension
   internal func _extensionIndex() -> SystemString.Index? {
-    guard kind == .regular,
-          let idx = _slice.lastIndex(of: .dot),
-          idx != _slice.startIndex
-    else { return nil }
-
-    return idx
+    guard kind == .regular else { return nil }
+    var index = _range.upperBound
+    while index != _range.lowerBound {
+      index = _storage.index(before: index)
+      if _storage[index] == .dot {
+        return index == _range.lowerBound ? nil : index
+      }
+    }
+    return nil
   }
 
   internal func _extensionRange() -> Range<SystemString.Index>? {
     guard let idx = _extensionIndex() else { return nil }
-    return _slice.index(after: idx) ..< _slice.endIndex
+    return _storage.index(after: idx) ..< _range.upperBound
   }
 
   internal func _stemRange() -> Range<SystemString.Index> {
-    _slice.startIndex ..< (_extensionIndex() ?? _slice.endIndex)
+    _range.lowerBound ..< (_extensionIndex() ?? _range.upperBound)
   }
 }
 
@@ -270,10 +287,15 @@ extension FilePath.Component {
   // TODO: ensure this all gets easily optimized away in release...
   internal func _invariantCheck() {
     #if DEBUG
-    precondition(!_slice.isEmpty)
-    precondition(_slice.last != .null)
-    precondition(_slice.allSatisfy { !isSeparator($0) } )
-    precondition(_path._relativeStart <= _slice.startIndex)
+    precondition(_range.lowerBound != _range.upperBound)
+    let finalIndex = _storage.index(before: _range.upperBound)
+    precondition(_storage[finalIndex] != .null)
+    var index = _range.lowerBound
+    while index != _range.upperBound {
+      precondition(!isSeparator(_storage[index]))
+      index = _storage.index(after: index)
+    }
+    precondition(_path._relativeStart <= _range.lowerBound)
     #endif // DEBUG
   }
 }

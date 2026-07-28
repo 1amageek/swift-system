@@ -229,10 +229,14 @@ extension FilePath {
     }
 
     assert(!isSeparator(_storage[i]))
-    guard let nextSep = _storage[i...].firstIndex(where: isSeparator) else {
-      return (_storage.endIndex, _storage.endIndex)
+    var nextSep = i
+    while nextSep != _storage.endIndex {
+      if isSeparator(_storage[nextSep]) {
+        return (nextSep, _storage.index(after: nextSep))
+      }
+      nextSep = _storage.index(after: nextSep)
     }
-    return (nextSep, _storage.index(after: nextSep))
+    return (_storage.endIndex, _storage.endIndex)
   }
 
   // Parse a component prior to the one that starts at `i`. Returns
@@ -247,25 +251,35 @@ extension FilePath {
     if i == relStart { return _storage.startIndex..<relStart }
     assert(i > relStart)
 
-    var slice = _storage[..<i]
+    var componentEnd = i
     if i != _storage.endIndex {
-      assert(isSeparator(slice.last!))
-      slice.removeLast()
+      componentEnd = _storage.index(before: i)
+      assert(isSeparator(_storage[componentEnd]))
     }
-    let end = slice.endIndex
-    while slice.endIndex != relStart, let c = slice.last, !isSeparator(c) {
-      slice.removeLast()
+    var componentStart = componentEnd
+    while componentStart != relStart {
+      let priorIndex = _storage.index(before: componentStart)
+      if isSeparator(_storage[priorIndex]) {
+        break
+      }
+      componentStart = priorIndex
     }
 
-    return slice.endIndex ..< end
+    return componentStart ..< componentEnd
   }
 
   internal func _isCurrentDirectory(_ component: Range<_Index>) -> Bool {
-    _storage[component].elementsEqual([.dot])
+    component.upperBound - component.lowerBound == 1
+      && _storage[component.lowerBound] == .dot
   }
 
   internal func _isParentDirectory(_ component: Range<_Index>) -> Bool {
-    _storage[component].elementsEqual([.dot, .dot])
+    guard component.upperBound - component.lowerBound == 2 else {
+      return false
+    }
+    let secondIndex = _storage.index(after: component.lowerBound)
+    return _storage[component.lowerBound] == .dot
+      && _storage[secondIndex] == .dot
   }
 
   internal func _isSpecialDirectory(_ component: Range<_Index>) -> Bool {

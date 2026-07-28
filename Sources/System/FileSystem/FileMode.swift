@@ -15,7 +15,7 @@
 /// - Note: Only available on Unix-like platforms.
 @frozen
 @available(System 1.7.0, *)
-public struct FileMode: RawRepresentable, Sendable, Hashable, Codable {
+public struct FileMode: RawRepresentable, Sendable, Hashable {
   
   /// The raw C mode.
   @_alwaysEmitIntoClient
@@ -51,4 +51,9 @@ public struct FileMode: RawRepresentable, Sendable, Hashable, Codable {
     set { rawValue = (rawValue & ~_MODE_PERMISSIONS_MASK) | (newValue.rawValue & _MODE_PERMISSIONS_MASK) }
   }
 }
+
+#if !hasFeature(Embedded)
+@available(System 1.7.0, *)
+extension FileMode: Codable {}
+#endif
 #endif
